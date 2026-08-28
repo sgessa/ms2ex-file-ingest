@@ -140,6 +140,7 @@ public class EtfWriterTests {
 
         var limit = new EtfMap();
         limit.Add("level", 25L);
+        limit.Add("job_limits", new List<object?> { 0L });
         limit.Add("job_recommends", new List<object?> { 0L });
         limit.Add("transfer_type", 2L);
         doc.Add("limit", limit);

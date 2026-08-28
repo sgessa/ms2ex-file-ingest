@@ -20,6 +20,7 @@ public static class ItemProjection {
         var limit = new EtfMap();
         limit.Add(A("level"), (long) item.Limit.Level);
         limit.Add(A("gender"), (long) item.Limit.Gender);
+        limit.Add(A("job_limits"), List(item.Limit.JobLimits, job => (long) job));
         limit.Add(A("job_recommends"), List(item.Limit.JobRecommends, job => (long) job));
         limit.Add(A("transfer_type"), (long) item.Limit.TransferType);
         limit.Add(A("trade_max_rarity"), (long) item.Limit.TradeMaxRarity);
@@ -31,6 +32,7 @@ public static class ItemProjection {
         var property = new EtfMap();
         property.Add(A("type"), (long) item.Property.Type);
         property.Add(A("ride"), (long) item.Property.Ride);
+        property.Add(A("gear_score"), (long) item.Property.GearScore);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
         doc.Add(A("property"), property);
 

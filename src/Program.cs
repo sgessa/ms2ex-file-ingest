@@ -117,6 +117,9 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "individualdropitem.xml",
         EtfWriter.Encode(DropProjection.IndividualDropItem(dropMapper.IndividualDropItem()))));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "userstat.xml",
+        EtfWriter.Encode(new ServerStatMapper(serverReader).UserStats())));
 
     return docs;
 });

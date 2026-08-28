@@ -27,7 +27,7 @@ metadata_like = %{
   "name" => "Test Item",
   "slot_names" => [1, 5],
   "dismantable?" => true,
-  "limit" => %{"level" => 25, "job_recommends" => [0], "transfer_type" => 2},
+  "limit" => %{"level" => 25, "job_limits" => [0], "job_recommends" => [0], "transfer_type" => 2},
   "option" => %{
     "constant_id" => 1001,
     "pick_id" => nil,

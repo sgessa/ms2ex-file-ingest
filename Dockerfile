@@ -6,7 +6,7 @@ COPY src/*.csproj ./
 RUN dotnet restore
 
 COPY src/ ./
-RUN dotnet publish -c Release -o /app --no-restore \
+RUN dotnet publish -c Release -o /app \
     -p:UseAppHost=false
 
 # Runtime stage
