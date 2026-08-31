@@ -42,6 +42,7 @@ public static class ItemProjection {
         var option = new EtfMap();
         option.Add(A("pick_id"), item.Option == null ? null : (long) item.Option.PickId);
         option.Add(A("static_id"), item.Option == null ? null : (long) item.Option.StaticId);
+        option.Add(A("static_type"), item.Option == null ? null : (long) item.Option.StaticType);
         option.Add(A("random_id"), item.Option == null ? null : (long) item.Option.RandomId);
         option.Add(A("constant_id"), item.Option == null ? null : (long) item.Option.ConstantId);
         option.Add(A("level_factor"), item.Option == null ? null : (double) item.Option.LevelFactor);
@@ -52,6 +53,10 @@ public static class ItemProjection {
         doc.Add(A("function_parameters"), string.IsNullOrEmpty(item.Function?.Parameters) ? null : item.Function!.Parameters);
         doc.Add(A("skill_id"), item.Skill == null ? null : (long) item.Skill.Id);
         doc.Add(A("skill_level"), item.Skill == null ? null : (long) item.Skill.Level);
+        doc.Add(A("additional_effects"), List(item.AdditionalEffects, effect => new EtfMap {
+            { A("id"), (long) effect.Id },
+            { A("level"), (long) effect.Level },
+        }));
 
         doc.Add(A("content"), BuildContent(item, individualDrop));
 
