@@ -171,6 +171,9 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "userstat.xml",
         EtfWriter.Encode(new ServerStatMapper(serverReader).UserStats())));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "server.constants.xml",
+        EtfWriter.Encode(new ServerConstantsMapper(serverReader).Constants())));
 
     return docs;
 });
@@ -303,6 +306,8 @@ void ProbeSkills(M2dReader xmlReader) {
         foreach ((short lvl, SkillMetadataLevel lv) in s.Levels.OrderBy(kv => kv.Key)) {
             Console.WriteLine($"  lvl {lvl}: levelSkills=[{Effects(lv.Skills ?? [])}]");
             foreach (var motion in lv.Motions ?? []) {
+                var mp = motion.MotionProperty;
+                Console.WriteLine($"    motion: seq={mp.SequenceName} speed={mp.SequenceSpeed} move={mp.MoveDistance} faceTarget={mp.FaceTarget}");
                 foreach (var attack in motion.Attacks ?? []) {
                     Console.WriteLine($"    attack: rate={attack.Damage?.Rate} value={attack.Damage?.Value} count={attack.Damage?.Count} cubePath={attack.CubeMagicPathId} targetCount={attack.TargetCount}");
                     Console.WriteLine($"      skills=[{Effects(attack.Skills ?? [])}]");

@@ -116,6 +116,7 @@ public static class SkillProjection {
             }
 
             var motionDoc = new EtfMap();
+            motionDoc.Add(A("motion_property"), ProjectMotionProperty(motion.MotionProperty));
             motionDoc.Add(A("attacks"), attacks);
             motions.Add(motionDoc);
         }
@@ -140,6 +141,17 @@ public static class SkillProjection {
 
         doc.Add(A("skills"), effectGroups);
 
+        return doc;
+    }
+
+    // motion timing/movement consumed by ms2ex: state-skill resource drain
+    // ticks at sequence_speed; move_distance feeds future motion work
+    private static EtfMap ProjectMotionProperty(SkillMetadataMotionProperty motionProperty) {
+        var doc = new EtfMap();
+        doc.Add(A("sequence_name"), motionProperty.SequenceName ?? "");
+        doc.Add(A("sequence_speed"), (double) motionProperty.SequenceSpeed);
+        doc.Add(A("move_distance"), (double) motionProperty.MoveDistance);
+        doc.Add(A("face_target"), motionProperty.FaceTarget);
         return doc;
     }
 
