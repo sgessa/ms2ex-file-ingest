@@ -82,6 +82,7 @@ public static class SkillProjection {
                     splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
                     splash.Add(A("fire_count"), (long) effect.FireCount);
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
+                    splash.Add(A("use_direction"), effect.Splash?.UseDirection ?? true);
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
                     effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
@@ -104,6 +105,7 @@ public static class SkillProjection {
                     splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
                     splash.Add(A("fire_count"), (long) effect.FireCount);
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
+                    splash.Add(A("use_direction"), effect.Splash?.UseDirection ?? true);
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
                     effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
