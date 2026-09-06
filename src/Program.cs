@@ -207,7 +207,7 @@ await WriteSet("table", () => {
 });
 
 await WriteSet("item", () => {
-    var mapper = new ItemMapper(xmlReader, language, false);
+    var mapper = new ItemMapper(xmlReader, language, true);
     mapper.Process();
     return mapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(ItemProjection.Project(entry, individualDropTable, breakTable))));

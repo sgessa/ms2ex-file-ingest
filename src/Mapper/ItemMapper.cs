@@ -35,7 +35,12 @@ public class ItemMapper : TypeMapper<ItemMetadata> {
             }
         }
 
-        foreach ((int id, string name, ItemData data) in parser.Parse()) {
+        var items = parser.Parse();
+        if (newXml) {
+            items = items.Concat(parser.ParseNew());
+        }
+
+        foreach ((int id, string name, ItemData data) in items.GroupBy(item => item.Item1).Select(group => group.Last())) {
             int transferType = data.limit.transferType;
             int tradableCount = data.property.tradableCount;
             int tradableCountDeduction = data.property.tradableCountDeduction;

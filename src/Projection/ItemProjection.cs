@@ -37,6 +37,7 @@ public static class ItemProjection {
         property.Add(A("subtype"), (long) item.Property.SubType);
         property.Add(A("is_skin"), item.Property.IsSkin);
         property.Add(A("is_fragment"), item.Property.IsFragment);
+        property.Add(A("tag"), A(ToSnake(item.Property.Tag.ToString())));
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("gear_score"), (long) item.Property.GearScore);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);

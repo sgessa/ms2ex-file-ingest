@@ -13,6 +13,7 @@ public static class FishProjection {
         var doc = new EtfMap();
         doc.Add(A("fishes"), Fishes(table));
         doc.Add(A("spots"), Spots(table));
+        doc.Add(A("lures"), Lures(table));
         doc.Add(A("global_fish_boxes"), FishBoxes(table.GlobalFishBoxes));
         doc.Add(A("individual_fish_boxes"), FishBoxes(table.IndividualFishBoxes));
         return doc;
@@ -33,6 +34,7 @@ public static class FishProjection {
             fishDoc.Add(A("fishing_time"), (long) fish.FishingTime);
             fishDoc.Add(A("catch_probability"), (long) fish.CatchProbability);
             fishDoc.Add(A("bait_probability"), (long) fish.BaitProbability);
+            fishDoc.Add(A("bait_effect_ids"), List(fish.BaitEffectIds, id => (object?) (long) id));
             fishDoc.Add(A("small_size"), Range(fish.SmallSize));
             fishDoc.Add(A("big_size"), Range(fish.BigSize));
             fishDoc.Add(A("individual_drop_box_id"), (long) fish.IndividualDropBoxId);
@@ -62,6 +64,35 @@ public static class FishProjection {
         }
 
         return spots;
+    }
+
+    private static EtfMap Lures(FishTable table) {
+        var lures = new EtfMap();
+        foreach ((int id, FishTable.Lure lure) in table.Lures) {
+            var lureDoc = new EtfMap();
+            lureDoc.Add(A("id"), (long) id);
+            lureDoc.Add(A("buff_id"), (long) lure.BuffId);
+            lureDoc.Add(A("buff_level"), (long) lure.BuffLevel);
+            lureDoc.Add(A("catches"), List(lure.Catches, entry => {
+                var catchDoc = new EtfMap();
+                catchDoc.Add(A("rank"), (long) entry.Rank);
+                catchDoc.Add(A("probability"), (long) entry.Probability);
+                return (object?) catchDoc;
+            }));
+            lureDoc.Add(A("spawns"), List(lure.Spawns, entry => {
+                var spawnDoc = new EtfMap();
+                spawnDoc.Add(A("fish_id"), (long) entry.FishId);
+                spawnDoc.Add(A("rate"), (long) entry.Rate);
+                return (object?) spawnDoc;
+            }));
+            lureDoc.Add(A("global_drop_box_id"), (long) lure.GlobalDropBoxId);
+            lureDoc.Add(A("global_drop_rank"), (long) lure.GlobalDropRank);
+            lureDoc.Add(A("individual_drop_box_id"), (long) lure.IndividualDropBoxId);
+            lureDoc.Add(A("individual_drop_rank"), (long) lure.IndividualDropRank);
+            lures.Add((long) id, lureDoc);
+        }
+
+        return lures;
     }
 
     private static EtfMap FishBoxes(IReadOnlyDictionary<int, FishTable.FishBox> boxes) {
