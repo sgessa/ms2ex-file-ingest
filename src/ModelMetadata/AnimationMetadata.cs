@@ -1,4 +1,6 @@
-﻿namespace Maple2.Model.Metadata;
+﻿using System.Numerics;
+
+namespace Maple2.Model.Metadata;
 
 public record AnimationMetadata(string Model, IReadOnlyDictionary<string, AnimationSequenceMetadata> Sequences);
 

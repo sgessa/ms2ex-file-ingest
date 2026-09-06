@@ -41,7 +41,11 @@ public static class MapProjection {
         var portals = new List<object?>();
         var interactObjects = new List<object?>();
         var triggerMeshes = new List<object?>();
+        var triggerCameras = new List<object?>();
         var triggerBoxes = new List<object?>();
+        var patrols = new List<object?>();
+        var liftables = new List<object?>();
+        var liftableTargets = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
         var fluids = new List<Ms2Fluid>();
         var collisions = new List<Ms2Collision>();
@@ -72,6 +76,12 @@ public static class MapProjection {
                     var portalDoc = new EtfMap();
                     portalDoc.Add(A("id"), (long) portal.Id);
                     portalDoc.Add(A("target_map_id"), (long) portal.TargetMapId);
+                    portalDoc.Add(A("target_portal_id"), (long) portal.TargetPortalId);
+                    portalDoc.Add(A("type"), (long) portal.Type);
+                    portalDoc.Add(A("action_type"), (long) portal.ActionType);
+                    portalDoc.Add(A("dimension"), VecF(portal.Dimension));
+                    portalDoc.Add(A("front_offset"), portal.FrontOffset);
+                    portalDoc.Add(A("random_radius"), (long) portal.RandomRadius);
                     portalDoc.Add(A("enable"), portal.Enable);
                     portalDoc.Add(A("visible"), portal.Visible);
                     portalDoc.Add(A("minimap_visible"), portal.MinimapVisible);
@@ -115,6 +125,61 @@ public static class MapProjection {
                 case Ms2Collision collision:
                     collisions.Add(collision);
                     break;
+                case Ms2TriggerCamera camera:
+                    var cameraDoc = new EtfMap();
+                    cameraDoc.Add(A("id"), (long) camera.TriggerId);
+                    cameraDoc.Add(A("visible"), camera.Visible);
+                    triggerCameras.Add(cameraDoc);
+                    break;
+                case Liftable liftable:
+                    var liftableDoc = new EtfMap();
+                    liftableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
+                    liftableDoc.Add(A("item_id"), (long) liftable.ItemId);
+                    liftableDoc.Add(A("stack_count"), (long) liftable.ItemStackCount);
+                    liftableDoc.Add(A("item_lifetime"), (long) liftable.ItemLifetime);
+                    liftableDoc.Add(A("regen_check_time"), (long) liftable.RegenCheckTime);
+                    liftableDoc.Add(A("finish_time"), (long) liftable.FinishTime);
+                    liftableDoc.Add(A("mask_quest_id"), liftable.MaskQuestId ?? string.Empty);
+                    liftableDoc.Add(A("mask_quest_state"), liftable.MaskQuestState ?? string.Empty);
+                    liftableDoc.Add(A("effect_quest_id"), liftable.EffectQuestId ?? string.Empty);
+                    liftableDoc.Add(A("effect_quest_state"), liftable.EffectQuestState ?? string.Empty);
+                    liftableDoc.Add(A("react_effect"), liftable.ReactEffect);
+                    liftableDoc.Add(A("position"), Vec(liftable.Position));
+                    liftableDoc.Add(A("rotation"), Vec(liftable.Rotation));
+                    liftables.Add(liftableDoc);
+                    break;
+                case LiftableTargetBox target:
+                    var targetDoc = new EtfMap();
+                    targetDoc.Add(A("position"), Vec(target.Position));
+                    targetDoc.Add(A("rotation"), Vec(target.Rotation));
+                    targetDoc.Add(A("is_force_finish"), target.IsForceFinish);
+                    targetDoc.Add(A("target"), (long) target.LiftableTarget);
+                    liftableTargets.Add(targetDoc);
+                    break;
+                case MS2PatrolData patrol:
+                    var wayPoints = new List<object?>();
+                    foreach (MS2WayPoint wayPoint in patrol.WayPoints) {
+                        var wayPointDoc = new EtfMap();
+                        wayPointDoc.Add(A("id"), wayPoint.Id);
+                        wayPointDoc.Add(A("is_visible"), wayPoint.IsVisible);
+                        wayPointDoc.Add(A("position"), VecF(wayPoint.Position));
+                        wayPointDoc.Add(A("rotation"), VecF(wayPoint.Rotation));
+                        wayPointDoc.Add(A("approach_animation"), wayPoint.ApproachAnimation ?? string.Empty);
+                        wayPointDoc.Add(A("arrive_animation"), wayPoint.ArriveAnimation ?? string.Empty);
+                        wayPointDoc.Add(A("arrive_animation_time"), (long) wayPoint.ArriveAnimationTime);
+                        wayPointDoc.Add(A("air_way_point"), wayPoint.AirWayPoint);
+                        wayPoints.Add(wayPointDoc);
+                    }
+
+                    var patrolDoc = new EtfMap();
+                    patrolDoc.Add(A("uuid"), patrol.Uuid);
+                    patrolDoc.Add(A("name"), patrol.Name);
+                    patrolDoc.Add(A("is_air_way_point"), patrol.IsAirWayPoint);
+                    patrolDoc.Add(A("is_loop"), patrol.IsLoop);
+                    patrolDoc.Add(A("speed"), (long) patrol.PatrolSpeed);
+                    patrolDoc.Add(A("way_points"), wayPoints);
+                    patrols.Add(patrolDoc);
+                    break;
             }
         }
 
@@ -157,7 +222,11 @@ public static class MapProjection {
         doc.Add(A("interact_objects"), interactObjects);
         doc.Add(A("fluid_surfaces"), FluidSurfaces(fluids, collisions));
         doc.Add(A("trigger_meshes"), triggerMeshes);
+        doc.Add(A("trigger_cameras"), triggerCameras);
         doc.Add(A("trigger_boxes"), triggerBoxes);
+        doc.Add(A("patrols"), patrols);
+        doc.Add(A("liftables"), liftables);
+        doc.Add(A("liftable_target_boxes"), liftableTargets);
         doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
 
         return doc;
@@ -328,6 +397,10 @@ public static class MapProjection {
             npcDoc.Add(A("population"), (long) npcs.Sum(e => e.Count));
             npcDoc.Add(A("position"), Vec(spawn.Position));
             npcDoc.Add(A("rotation"), Vec(spawn.Rotation));
+            // trigger scripts reference spawn points by id and control
+            // whether story npcs appear at field create
+            npcDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
+            npcDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
             npcSpawns.Add(npcDoc);
         }
 
@@ -340,6 +413,7 @@ public static class MapProjection {
             mobDoc.Add(A("rotation"), Vec(spawn.Rotation));
             // trigger scripts reference spawn points by this id (mob gates)
             mobDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
+            mobDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
             mobSpawns.Add(mobDoc);
         }
     }

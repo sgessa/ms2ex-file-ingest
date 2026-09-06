@@ -172,18 +172,26 @@ public static class TriggerScriptExtractor {
 
     private static EtfMap ProjectScript(XmlDocument doc) {
         var states = new EtfMap();
+        var stateNames = new List<object?>();
         foreach (XmlElement state in doc.SelectNodes("//state")!.Cast<XmlElement>()) {
             string stateName = state.GetAttribute("name");
             if (string.IsNullOrEmpty(stateName)) continue;
+
+            stateNames.Add(stateName);
 
             var stateDoc = new EtfMap();
             stateDoc.Add(A("on_enter"), ProjectActions(state.SelectNodes("onEnter/action")));
             stateDoc.Add(A("on_exit"), ProjectActions(state.SelectNodes("onExit/action")));
             stateDoc.Add(A("conditions"), ProjectConditions(state.SelectNodes("condition")));
+            // an onEnter transition skips the condition cycle for one tick
+            string enterNext = (state.SelectSingleNode("onEnter/transition") as XmlElement)?.GetAttribute("state") ?? string.Empty;
+            stateDoc.Add(A("next_state"), enterNext);
             states.Add(stateName, stateDoc);
         }
 
         var script = new EtfMap();
+        // document order: the first state is the entry state
+        script.Add(A("state_names"), stateNames);
         script.Add(A("states"), states);
         return script;
     }
