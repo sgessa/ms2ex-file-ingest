@@ -1,10 +1,12 @@
 using Maple2.File.Flat;
 using Maple2.File.Flat.maplestory2library;
+using Maple2.File.Flat.physxmodellibrary;
 using Maple2.File.Flat.standardmodellibrary;
 using Maple2.File.Parser.MapXBlock;
 using Maple2.Model.Enum;
 using Maple2.Model.Metadata;
 using Maple2.Tools.Extensions;
+using System.Numerics;
 using static M2dXmlGenerator.FeatureLocaleFilter;
 
 namespace Maple2.File.Ingest.Mapper;
@@ -174,6 +176,42 @@ public class MapEntityMapper : TypeMapper<MapEntity> {
                 case IMS2LiftableTargetBox liftableTargetBox:
                     yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
                         Block = new LiftableTargetBox(liftableTargetBox.Position, liftableTargetBox.Rotation, liftableTargetBox.isForceFinish, liftableTargetBox.liftableTarget),
+                    };
+                    continue;
+                // a whitebox blocks movement but is never ground, so water
+                // under one is not fishable yet stays deep
+                case IPhysXWhitebox whitebox when entity is IPlaceable whiteboxPlaceable:
+                    Vector3 whiteboxSize = whitebox.ShapeDimensions;
+                    yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                        Block = new Ms2Collision(
+                            whiteboxPlaceable.Position,
+                            whiteboxPlaceable.Position - new Vector3(whiteboxSize.X, whiteboxSize.Y, 0.5f * whiteboxSize.Z),
+                            whiteboxPlaceable.Position + new Vector3(whiteboxSize.X, whiteboxSize.Y, 0.5f * whiteboxSize.Z),
+                            IsGround: false),
+                    };
+                    continue;
+                // fluid cubes are ordinary meshes tagged through their map
+                // properties; only their grid position and liquid matter. A
+                // fluid that generates a PhysX box is solid ground instead.
+                case IMS2MapProperties { CubeType: "Fluid", DisableCollision: false, GeneratePhysX: false } fluid
+                    when entity is IPlaceable fluidPlaceable:
+                    yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                        Block = new Ms2Fluid(
+                            fluidPlaceable.Position,
+                            Enum.TryParse(fluid.MapAttribute, out LiquidType liquidType) ? liquidType : LiquidType.none),
+                    };
+                    continue;
+                case IMS2MapProperties { DisableCollision: false, GeneratePhysX: true } physX
+                    when entity is IPlaceable physXPlaceable:
+                    Vector3 size = physX.GeneratePhysXDimension == Vector3.Zero
+                        ? new Vector3(150, 150, 150)
+                        : physX.GeneratePhysXDimension;
+                    yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                        Block = new Ms2Collision(
+                            physXPlaceable.Position,
+                            physXPlaceable.Position - new Vector3(0.5f * size.X, 0.5f * size.Y, 0),
+                            physXPlaceable.Position + new Vector3(0.5f * size.X, 0.5f * size.Y, size.Z),
+                            IsGround: true),
                     };
                     continue;
                 case IMS2MapProperties mapProperties:

@@ -3,6 +3,7 @@ using System.Numerics;
 using Maple2.Model.Common;
 using Maple2.File.Ingest.Etf;
 using Maple2.Model.Enum;
+using Maple2.Model.Game;
 using Maple2.Model.Metadata;
 
 namespace Maple2.File.Ingest.Projection;
@@ -29,6 +30,10 @@ public static class TableProjection {
             MagicPathTable magicPath => Wrap(ProjectMagicPath(magicPath)),
             ChatStickerTable chatSticker => Wrap(ProjectChatSticker(chatSticker)),
             ExpTable exp => Wrap(ProjectExp(exp)),
+            CommonExpTable commonExp => Wrap(ProjectCommonExp(commonExp)),
+            MasteryRecipeTable masteryRecipe => Wrap(ProjectMasteryRecipe(masteryRecipe)),
+            MasteryRewardTable masteryReward => Wrap(ProjectMasteryReward(masteryReward)),
+            MasteryDifferentialFactorTable factors => Wrap(ProjectMasteryDifferentialFactor(factors)),
             InteractObjectTable interactObject => Wrap(ProjectInteractObject(interactObject)),
             FieldMissionTable fieldMission => Wrap(ProjectFieldMission(fieldMission)),
             InstrumentTable instrument => Wrap(ProjectInstrument(instrument)),
@@ -36,6 +41,7 @@ public static class TableProjection {
             AutoActionTable autoAction => Wrap(ProjectAutoAction(autoAction)),
             UgcDesignTable ugcDesign => Wrap(ProjectUgcDesign(ugcDesign)),
             BannerTable banner => Wrap(ProjectBanner(banner)),
+            FishingRodTable fishingRod => Wrap(ProjectFishingRod(fishingRod)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -251,8 +257,7 @@ public static class TableProjection {
         return table;
     }
 
-    // drop tables, additional effects and mob spawns on interact are not
-    // consumed by ms2ex yet
+    // mob spawns on interact are not consumed by ms2ex yet
     private static EtfMap ProjectInteractObject(InteractObjectTable table) {
         var entries = new EtfMap();
         foreach ((int id, InteractObjectMetadata entry) in table.Entries) {
@@ -274,6 +279,26 @@ public static class TableProjection {
             time.Add(A("react"), (long) entry.Time.React);
             time.Add(A("hide"), (long) entry.Time.Hide);
             doc.Add(A("time"), time);
+
+            var drop = new EtfMap();
+            drop.Add(A("rarity"), (long) entry.Drop.Rarity);
+            drop.Add(A("global_drop_box_ids"), List(entry.Drop.GlobalDropBoxIds, box => (object?) (long) box));
+            drop.Add(A("individual_drop_box_ids"), List(entry.Drop.IndividualDropBoxIds, box => (object?) (long) box));
+            drop.Add(A("drop_height"), (double) entry.Drop.DropHeight);
+            drop.Add(A("drop_distance"), (double) entry.Drop.DropDistance);
+            doc.Add(A("drop"), drop);
+
+            var effect = new EtfMap();
+            effect.Add(A("invoke"), List(entry.AdditionalEffect.Invoke, invoke => {
+                var invokeDoc = new EtfMap();
+                invokeDoc.Add(A("id"), (long) invoke.Id);
+                invokeDoc.Add(A("level"), (long) invoke.Level);
+                invokeDoc.Add(A("probability"), (long) invoke.Probability);
+                return (object?) invokeDoc;
+            }));
+            effect.Add(A("modify_code"), (long) entry.AdditionalEffect.ModifyCode);
+            effect.Add(A("modify_time"), (long) entry.AdditionalEffect.ModifyTime);
+            doc.Add(A("additional_effect"), effect);
 
             entries.Add((long) id, doc);
         }
@@ -302,6 +327,95 @@ public static class TableProjection {
         var table = new EtfMap();
         table.Add(A("exp_base"), expBase);
         table.Add(A("next_exp"), nextExp);
+        return table;
+    }
+
+    // exp type -> the exp*.xml table its base values live in, plus the
+    // per-type factor applied on top
+    private static EtfMap ProjectCommonExp(CommonExpTable commonExp) {
+        var entries = new EtfMap();
+        foreach ((ExpType type, CommonExpTable.Entry entry) in commonExp.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("exp_table_id"), (long) entry.ExpTableId);
+            entryDoc.Add(A("factor"), (double) entry.Factor);
+            entries.Add(A(ToSnake(type.ToString())), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ItemComponentDoc(ItemComponent item) {
+        var doc = new EtfMap();
+        doc.Add(A("item_id"), (long) item.ItemId);
+        doc.Add(A("rarity"), (long) item.Rarity);
+        doc.Add(A("amount"), (long) item.Amount);
+        doc.Add(A("tag"), A(ToSnake(item.Tag.ToString())));
+        return doc;
+    }
+
+    // gathering nodes and craft recipes share this table; the interact
+    // object's recipe id is the key
+    private static EtfMap ProjectMasteryRecipe(MasteryRecipeTable masteryRecipe) {
+        var entries = new EtfMap();
+        foreach ((int id, MasteryRecipeTable.Entry entry) in masteryRecipe.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("id"), (long) entry.Id);
+            entryDoc.Add(A("type"), A(ToSnake(entry.Type.ToString())));
+            entryDoc.Add(A("no_reward_exp"), entry.NoRewardExp);
+            entryDoc.Add(A("required_mastery"), (long) entry.RequiredMastery);
+            entryDoc.Add(A("required_meso"), entry.RequiredMeso);
+            entryDoc.Add(A("required_quests"), List(entry.RequiredQuests, quest => (object?) (long) quest));
+            entryDoc.Add(A("reward_exp"), entry.RewardExp);
+            entryDoc.Add(A("reward_mastery"), (long) entry.RewardMastery);
+            entryDoc.Add(A("high_rate_limit_count"), (long) entry.HighRateLimitCount);
+            entryDoc.Add(A("normal_rate_limit_count"), (long) entry.NormalRateLimitCount);
+            entryDoc.Add(A("required_items"), List(entry.RequiredItems, item => (object?) ItemComponentDoc(item)));
+            entryDoc.Add(A("habitat_map_ids"), List(entry.HabitatMapId, map => (object?) (long) map));
+            entryDoc.Add(A("reward_items"), List(entry.RewardItems, item => (object?) ItemComponentDoc(item)));
+            entries.Add((long) id, entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    // mastery type -> grade -> the mastery value the grade starts at and the
+    // reward box handed out for reaching it
+    private static EtfMap ProjectMasteryReward(MasteryRewardTable masteryReward) {
+        var entries = new EtfMap();
+        foreach ((MasteryType type, IReadOnlyDictionary<int, MasteryRewardTable.Entry> grades) in masteryReward.Entries) {
+            var gradeDocs = new EtfMap();
+            foreach ((int grade, MasteryRewardTable.Entry entry) in grades) {
+                var gradeDoc = new EtfMap();
+                gradeDoc.Add(A("value"), (long) entry.Value);
+                gradeDoc.Add(A("item_id"), (long) entry.ItemId);
+                gradeDoc.Add(A("item_rarity"), (long) entry.ItemRarity);
+                gradeDoc.Add(A("item_amount"), (long) entry.ItemAmount);
+                gradeDocs.Add((long) grade, gradeDoc);
+            }
+
+            entries.Add(A(ToSnake(type.ToString())), gradeDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectMasteryDifferentialFactor(MasteryDifferentialFactorTable factors) {
+        var entries = new EtfMap();
+        foreach ((int id, MasteryDifferentialFactorTable.Entry entry) in factors.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("differential"), (long) entry.Differential);
+            entryDoc.Add(A("factor"), (long) entry.Factor);
+            entries.Add((long) id, entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
         return table;
     }
 
@@ -422,9 +536,25 @@ public static class TableProjection {
         return table;
     }
 
+    // keyed by the rod code an item's FishingRod function parameter carries
+    private static EtfMap ProjectFishingRod(FishingRodTable table) {
+        var entries = new EtfMap();
+        foreach ((int id, FishingRodTable.Entry entry) in table.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("item_id"), (long) entry.ItemId);
+            entryDoc.Add(A("min_mastery"), (long) entry.MinMastery);
+            entryDoc.Add(A("add_mastery"), (long) entry.AddMastery);
+            entryDoc.Add(A("reduce_time"), (long) entry.ReduceTime);
+            entries.Add((long) id, entryDoc);
+        }
+
+        var rods = new EtfMap();
+        rods.Add(A("entries"), entries);
+        return rods;
+    }
+
     // stat names are atoms, matching the values/rates maps
-    private static List<object?> TupleList(IReadOnlyDictionary<BasicAttribute, int> values) =>
-        List(values, pair => (object?) new EtfTuple(A(ToSnake(pair.Key.ToString())), (long) pair.Value));
+    private static List<object?> TupleList(IReadOnlyDictionary<BasicAttribute, int> values) =>        List(values, pair => (object?) new EtfTuple(A(ToSnake(pair.Key.ToString())), (long) pair.Value));
 
     private static EtfMap RangeDoc<T>(T min, T max) where T : INumber<T>  {
         var range = new EtfMap();

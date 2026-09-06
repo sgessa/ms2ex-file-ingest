@@ -199,6 +199,9 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.constants.xml",
         EtfWriter.Encode(new ServerConstantsMapper(serverReader).Constants())));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "fish.xml",
+        EtfWriter.Encode(FishProjection.Project(new ServerFishMapper(serverReader).Fish()))));
 
     return docs;
 });

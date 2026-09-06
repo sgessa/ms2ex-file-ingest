@@ -1,6 +1,8 @@
 using Maple2.File.Ingest.Mapper;
 using static Maple2.File.Ingest.Projection.Doc;
+using System.Numerics;
 using Maple2.File.Ingest.Etf;
+using Maple2.Model.Enum;
 using Maple2.Model.Metadata;
 
 namespace Maple2.File.Ingest.Projection;
@@ -41,6 +43,8 @@ public static class MapProjection {
         var triggerMeshes = new List<object?>();
         var triggerBoxes = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
+        var fluids = new List<Ms2Fluid>();
+        var collisions = new List<Ms2Collision>();
 
         foreach (MapEntity entity in entities) {
             switch (entity.Block) {
@@ -105,6 +109,12 @@ public static class MapProjection {
                     boxDoc.Add(A("dimensions"), VecF(box.Dimensions));
                     triggerBoxes.Add(boxDoc);
                     break;
+                case Ms2Fluid fluid:
+                    fluids.Add(fluid);
+                    break;
+                case Ms2Collision collision:
+                    collisions.Add(collision);
+                    break;
             }
         }
 
@@ -145,6 +155,7 @@ public static class MapProjection {
         doc.Add(A("mob_spawns"), mobSpawns);
         doc.Add(A("portals"), portals);
         doc.Add(A("interact_objects"), interactObjects);
+        doc.Add(A("fluid_surfaces"), FluidSurfaces(fluids, collisions));
         doc.Add(A("trigger_meshes"), triggerMeshes);
         doc.Add(A("trigger_boxes"), triggerBoxes);
         doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
@@ -185,8 +196,96 @@ public static class MapProjection {
         return docs;
     }
 
-    private static EtfMap InteractDoc(Guid guid, string type, InteractObject interact) {
-        var doc = new EtfMap();
+    private const float BLOCK_SIZE = 150f;
+
+    /// <summary>
+    /// A fluid cube is fishable when it is the surface of its column (nothing
+    /// occupies the cell above) and the water is not shallow (its own cell
+    /// holds no ground collider). Coordinates are block indices, which is what
+    /// the fishing packets exchange.
+    /// </summary>
+    private static List<object?> FluidSurfaces(List<Ms2Fluid> fluids, List<Ms2Collision> collisions) {
+        var cells = new Dictionary<(int X, int Y, int Z), LiquidType>();
+        foreach (Ms2Fluid fluid in fluids) {
+            cells[Block(fluid.Position)] = fluid.LiquidType;
+        }
+
+        var occupied = new HashSet<(int, int, int)>(cells.Keys);
+        var ground = new HashSet<(int, int, int)>();
+
+        foreach (Ms2Collision collision in collisions) {
+            (int X, int Y, int Z) cell = Block(collision.Position);
+
+            // a box that does not fit its own cell spans several cells and,
+            // like the reference's unaligned entities, never counts as ground
+            if (FitsCell(collision, cell)) {
+                occupied.Add(cell);
+                if (collision.IsGround) ground.Add(cell);
+                continue;
+            }
+
+            foreach ((int, int, int) covered in CoveredCells(collision)) {
+                occupied.Add(covered);
+            }
+        }
+
+        var surfaces = new List<object?>();
+        foreach (((int x, int y, int z) cell, LiquidType liquidType) in cells) {
+            if (occupied.Contains((cell.x, cell.y, cell.z + 1))) continue; // not the surface
+            if (ground.Contains(cell)) continue; // shallow
+
+            var doc = new EtfMap();
+            doc.Add(A("position"), BlockVec(cell));
+            doc.Add(A("liquid_type"), A(ToSnake(liquidType.ToString())));
+            surfaces.Add(doc);
+        }
+
+        return surfaces;
+    }
+
+    private static bool FitsCell(Ms2Collision collision, (int X, int Y, int Z) cell) {
+        const float epsilon = 1e-3f;
+        float centerX = BLOCK_SIZE * cell.X;
+        float centerY = BLOCK_SIZE * cell.Y;
+        float bottomZ = BLOCK_SIZE * cell.Z;
+
+        return collision.Min.X >= centerX - HALF_BLOCK - epsilon
+            && collision.Max.X <= centerX + HALF_BLOCK + epsilon
+            && collision.Min.Y >= centerY - HALF_BLOCK - epsilon
+            && collision.Max.Y <= centerY + HALF_BLOCK + epsilon
+            && collision.Min.Z >= bottomZ - epsilon
+            && collision.Max.Z <= bottomZ + BLOCK_SIZE + epsilon;
+    }
+
+    private static IEnumerable<(int, int, int)> CoveredCells(Ms2Collision collision) {
+        (int minX, int minY, int minZ) = Block(collision.Min);
+        (int maxX, int maxY, int maxZ) = Block(collision.Max);
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    yield return (x, y, z);
+                }
+            }
+        }
+    }
+
+    private const float HALF_BLOCK = 0.5f * BLOCK_SIZE;
+
+    private static (int, int, int) Block(Vector3 position) => (
+        (int) MathF.Round(position.X / BLOCK_SIZE),
+        (int) MathF.Round(position.Y / BLOCK_SIZE),
+        (int) MathF.Round(position.Z / BLOCK_SIZE));
+
+    private static EtfMap BlockVec((int X, int Y, int Z) cell) {
+        var map = new EtfMap();
+        map.Add(A("x"), (long) cell.X);
+        map.Add(A("y"), (long) cell.Y);
+        map.Add(A("z"), (long) cell.Z);
+        return map;
+    }
+
+    private static EtfMap InteractDoc(Guid guid, string type, InteractObject interact) {        var doc = new EtfMap();
         doc.Add(A("uuid"), guid.ToString("N"));
         doc.Add(A("id"), (long) interact.InteractId);
         doc.Add(A("type"), A(type));
