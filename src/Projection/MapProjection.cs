@@ -184,14 +184,11 @@ public static class MapProjection {
                     regionSkillDoc.Add(A("rotation"), Vec(regionSkill.Rotation));
                     regionSkills.Add(regionSkillDoc);
                     break;
+                case BreakableActor breakableActor:
+                    breakables.Add(BreakableDoc(entity.Guid, breakableActor.Visible, breakableActor.Id, breakableActor.Position, breakableActor.Rotation));
+                    break;
                 case Breakable breakable:
-                    var breakableDoc = new EtfMap();
-                    breakableDoc.Add(A("breakable_id"), (long) breakable.Id);
-                    breakableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
-                    breakableDoc.Add(A("visible"), breakable.Visible);
-                    breakableDoc.Add(A("position"), Vec(breakable.Position));
-                    breakableDoc.Add(A("rotation"), Vec(breakable.Rotation));
-                    breakables.Add(breakableDoc);
+                    breakables.Add(BreakableDoc(entity.Guid, breakable.Visible, breakable.Id, breakable.Position, breakable.Rotation));
                     break;
                 case Liftable liftable:
                     var liftableDoc = new EtfMap();
@@ -434,6 +431,19 @@ public static class MapProjection {
         map.Add(A("y"), (long) cell.Y);
         map.Add(A("z"), (long) cell.Z);
         return map;
+    }
+
+    // cube breakables (Breakable) and scene-actor breakables (BreakableActor
+    // — moving platforms such as the chase carts) share the document shape:
+    // the trigger scripts address both by their trigger breakable id
+    private static EtfMap BreakableDoc(Guid guid, bool visible, int id, Vector3 position, Vector3 rotation) {
+        var doc = new EtfMap();
+        doc.Add(A("breakable_id"), (long) id);
+        doc.Add(A("uuid"), guid.ToString("N"));
+        doc.Add(A("visible"), visible);
+        doc.Add(A("position"), Vec(position));
+        doc.Add(A("rotation"), Vec(rotation));
+        return doc;
     }
 
     private static EtfMap InteractDoc(Guid guid, string type, InteractObject interact) {        var doc = new EtfMap();

@@ -34,7 +34,7 @@ namespace Maple2.File.Ingest.Mapper;
 // and stores it under the "navmesh" set so the game server can answer
 // position-validity and pathing queries.
 public class NavMeshMapper {
-    private readonly HashSet<string> xBlocks;
+    private readonly HashSet<string>? xBlocks;
     private readonly XBlockParser mapParser;
     private readonly IMetadataSink sink;
     private readonly HashSet<int> upsidedownFaces = []; // make top faces of block that have another block on top of them non-walkable
@@ -92,7 +92,7 @@ public class NavMeshMapper {
     private readonly List<KeyValuePair<string, byte[]>> navmeshEntries = [];
     private readonly List<KeyValuePair<string, byte[]>> navmeshDocs = [];
 
-    public NavMeshMapper(XBlockParser parser, HashSet<string> xBlocks, IMetadataSink sink) {
+    public NavMeshMapper(XBlockParser parser, HashSet<string>? xBlocks, IMetadataSink sink) {
         mapParser = parser;
         this.xBlocks = xBlocks;
         this.sink = sink;
@@ -105,7 +105,7 @@ public class NavMeshMapper {
 
     private void Map() {
         mapParser.Parse((xblock, entities) => {
-            if (!xBlocks.Contains(xblock)) {
+            if (xBlocks != null && !xBlocks.Contains(xblock)) {
                 return;
             }
 

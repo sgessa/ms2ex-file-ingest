@@ -146,6 +146,15 @@ public class MapEntityMapper : TypeMapper<MapEntity> {
                     continue;
                 case IMS2Breakable breakable: {
                     switch (breakable) {
+                        // actor breakables (moving platforms such as the chase
+                        // carts) also implement IMS2Breakable, so they must be
+                        // matched before the plain NIF breakables
+                        case IMS2BreakableActor breakableActor:
+                            int.TryParse(breakableActor.additionGlobalDropBoxId, out int globalDropBoxId);
+                            yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                                Block = new BreakableActor(breakableActor.IsVisible, (int) breakableActor.TriggerBreakableID, breakableActor.hideTimer, breakableActor.resetTimer, globalDropBoxId, breakableActor.Position, breakableActor.Rotation),
+                            };
+                            continue;
                         case IMS2BreakableNIF nif:
                             yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
                                 Block = new Breakable(nif.IsVisible, (int) nif.TriggerBreakableID, nif.hideTimer, nif.resetTimer, nif.Position, nif.Rotation)
