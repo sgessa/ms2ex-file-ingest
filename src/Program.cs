@@ -507,10 +507,9 @@ sink.Dispose();
 
 // ---- helpers ----
 
-// Generates Recast navmeshes for the requested xblocks ("all" for every map,
-// default: the maps whose trigger flows are verified) from the client's
-// collision geometry and stores them under the "navmesh" set for the game
-// server.
+// Generates Recast navmeshes for every map xblock (or only the listed ones)
+// from the client's collision geometry and stores them under the "navmesh"
+// set for the game server.
 async Task GenerateNavmeshes() {
     // the path prefix is hashed into each nif's llid, so these must match
     // the client's own asset paths exactly (reference values)
@@ -543,22 +542,11 @@ async Task GenerateNavmeshes() {
     var parser = new XBlockParser(exportedReader, index);
 
     string[] requested = navmeshXblocks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    // a null set means every map xblock gets a navmesh; the curated default
-    // only covers maps whose flows actually ride one, keeping the storage
-    // and build time proportional to what movement uses
-    HashSet<string>? xblocks = requested.Contains("all", StringComparer.OrdinalIgnoreCase)
-        ? null
-        : requested.Length > 0
-            ? requested.ToHashSet()
-            : new HashSet<string> {
-                "52000065_qd",
-                "52000142_qd",
-                // class-intro chain (Ellinia wizard et al): its scene-anchor
-                // portals sit off the platform edge, and move_user's
-                // walkable-ground check is inert without a navmesh
-                "52000100_qd", "52000101_qd", "52000102_qd",
-                "52000103_qd", "52000104_qd", "52000105_qd"
-              };
+    // a null set means every map xblock gets a navmesh (the default); a
+    // targeted list limits the run. movement rides the navmesh or it does
+    // not happen, so complete coverage is the goal — the hash sidecars keep
+    // re-runs incremental
+    HashSet<string>? xblocks = requested is ["all"] or [] ? null : requested.ToHashSet();
 
     var mapper = new NavMeshMapper(parser, xblocks, sink);
     await mapper.SaveAsync();

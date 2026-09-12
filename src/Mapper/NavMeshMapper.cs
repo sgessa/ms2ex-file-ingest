@@ -12,6 +12,7 @@ using DotRecast.Recast.Toolset.Builder;
 using DotRecast.Recast.Toolset.Tools;
 using Maple2.File.Flat;
 using Maple2.File.Flat.maplestory2library;
+using Maple2.Tools.Extensions;
 using Maple2.File.Flat.physxmodellibrary;
 using Maple2.File.Flat.standardmodellibrary;
 using Maple2.File.Ingest.Helpers;
@@ -109,7 +110,14 @@ public class NavMeshMapper {
                 return;
             }
 
-            GenerateNavMesh(xblock, entities);
+            try {
+                GenerateNavMesh(xblock, entities);
+            } catch (Exception e) {
+                // a full run covers ~1200 maps over hours; one bad xblock
+                // fails loudly here without killing the rest of the run
+                // (no hash is written, so it is retried next time)
+                Console.WriteLine($"navmesh build failed for {xblock}: {e.Message}".ColorRed());
+            }
         });
     }
 
