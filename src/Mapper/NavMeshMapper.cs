@@ -93,6 +93,13 @@ public class NavMeshMapper {
     private readonly List<KeyValuePair<string, byte[]>> navmeshEntries = [];
     private readonly List<KeyValuePair<string, byte[]>> navmeshDocs = [];
 
+    // per-map outcome, folded into an end-of-run summary instead of one
+    // print per map (a full run covers ~1200 maps)
+    private enum MeshResult { Skipped, Built, NoMesh, Failed }
+
+    private readonly HashSet<string> missingAssets = [];
+    private readonly List<string> failures = [];
+
     public NavMeshMapper(XBlockParser parser, HashSet<string>? xBlocks, IMetadataSink sink) {
         mapParser = parser;
         this.xBlocks = xBlocks;
@@ -105,20 +112,52 @@ public class NavMeshMapper {
     }
 
     private void Map() {
+        int built = 0, noMesh = 0, failed = 0, skipped = 0, processed = 0;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
         mapParser.Parse((xblock, entities) => {
             if (xBlocks != null && !xBlocks.Contains(xblock)) {
                 return;
             }
 
+            Console.Write($"\r{new string(' ', 79)}\r[{++processed}] {xblock}");
+
+            MeshResult result;
             try {
-                GenerateNavMesh(xblock, entities);
+                result = GenerateNavMesh(xblock, entities);
             } catch (Exception e) {
-                // a full run covers ~1200 maps over hours; one bad xblock
-                // fails loudly here without killing the rest of the run
-                // (no hash is written, so it is retried next time)
-                Console.WriteLine($"navmesh build failed for {xblock}: {e.Message}".ColorRed());
+                // one bad xblock must not kill a multi-hour full run (no
+                // hash is written, so it is retried next run)
+                result = MeshResult.Failed;
+                failures.Add($"{xblock}: {e.Message}");
+            }
+
+            switch (result) {
+                case MeshResult.Built: built++; break;
+                case MeshResult.NoMesh: noMesh++; break;
+                case MeshResult.Failed: failed++; break;
+                case MeshResult.Skipped: skipped++; break;
             }
         });
+
+        stopwatch.Stop();
+        Console.Write($"\r{new string(' ', 79)}\r");
+        Console.WriteLine(
+            $"navmesh: {built} built, {skipped} unchanged, {noMesh} without mesh data, "
+            + $"{failed} failed in {stopwatch.Elapsed:hh\\:mm\\:ss}");
+
+        foreach (string failure in failures) {
+            Console.WriteLine($"  failed: {failure}".ColorRed());
+        }
+
+        // nif assets the llid lookup could not resolve: small walkable
+        // coverage gaps on the maps using them
+        if (missingAssets.Count > 0) {
+            Console.WriteLine($"{missingAssets.Count} nif assets missing (coverage gaps):".ColorYellow());
+            foreach (string asset in missingAssets) {
+                Console.WriteLine($"  {asset}");
+            }
+        }
     }
 
     // pushes every generated navmesh into the storage set; call after Map()
@@ -177,14 +216,10 @@ public class NavMeshMapper {
 
     private static Atom A(string name) => new(name);
 
-    private void GenerateNavMesh(string xblock, IEnumerable<IMapEntity> entities) {
+    private MeshResult GenerateNavMesh(string xblock, IEnumerable<IMapEntity> entities) {
         if (NavmeshHash.HasValidHash(xblock)) {
-            Console.WriteLine($"Navmesh already exists for {xblock}");
-            return;
+            return MeshResult.Skipped;
         }
-
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        Console.WriteLine($"Parsing {xblock}...");
 
         List<float> verts = [];
         List<int> tris = [];
@@ -241,9 +276,7 @@ public class NavMeshMapper {
         }
 
         if (verts.Count == 0 || tris.Count == 0) {
-            stopwatch.Stop();
-            Console.WriteLine($"No mesh data found for {xblock} in {stopwatch.ElapsedMilliseconds}ms");
-            return;
+            return MeshResult.NoMesh;
         }
 
         // Used for debugging
@@ -266,7 +299,7 @@ public class NavMeshMapper {
             RcBuilderResult results = rcBuilder.Build(ctx, bcfg.tileX, bcfg.tileZ, geomProvider, bcfg.cfg, solid, keepInterResults: true);
 
             if (results.SolidHeightfiled == null) {
-                return;
+                return MeshResult.NoMesh;
             }
 
             RcJumpLinkBuilderTool jumpLinkBuilder = new();
@@ -284,12 +317,12 @@ public class NavMeshMapper {
 
             DtMeshData? meshData = BuildMeshData(geomProvider, config.Cs, config.Ch, settings.agentHeight, settings.agentRadius, settings.agentMaxClimb, results);
             if (meshData == null) {
-                return;
+                return MeshResult.NoMesh;
             }
 
             DtNavMesh? navMesh = BuildNavMesh(meshData, DotRecastHelper.VERTS_PER_POLY);
             if (navMesh == null) {
-                return;
+                return MeshResult.NoMesh;
             }
 
             string navmeshFilePath = Path.Combine(Paths.NAVMESH_DIR, $"{xblock}.navmesh");
@@ -313,13 +346,10 @@ public class NavMeshMapper {
 
             NavmeshHash.WriteHash(xblock);
 
-            stopwatch.Stop();
-            Console.WriteLine($"Generated navmesh for {xblock} in {stopwatch.ElapsedMilliseconds}ms");
-            return;
+            return MeshResult.Built;
         } catch (Exception ex) {
-            stopwatch.Stop();
-            Console.WriteLine($"Failed to generate navmesh for {xblock} due to {ex.Message}");
-            return;
+            failures.Add($"{xblock}: {ex.Message}");
+            return MeshResult.Failed;
         }
     }
 
@@ -329,13 +359,13 @@ public class NavMeshMapper {
         }
 
         if (!mesh.NifAsset.StartsWith("urn:llid")) {
-            Console.WriteLine($"Invalid asset: {mesh.NifAsset} for {mesh.ModelName}");
+            missingAssets.Add($"{mesh.NifAsset} ({mesh.ModelName})");
             return null;
         }
 
         uint llid = Convert.ToUInt32(mesh.NifAsset.Substring(mesh.NifAsset.LastIndexOf(':') + 1, 8), 16);
         if (!NifParserHelper.nifDocuments.TryGetValue(llid, out NifDocument? document)) {
-            Console.WriteLine($"Failed to find asset: {mesh.NifAsset} for {mesh.ModelName}");
+            missingAssets.Add($"{mesh.NifAsset} ({mesh.ModelName})");
         }
 
         return document;
