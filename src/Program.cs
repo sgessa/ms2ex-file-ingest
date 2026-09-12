@@ -39,7 +39,7 @@ bool probeTrigger = false;
 bool probeScript = false;
 bool probeNpc = false;
 bool probeQuest = false;
-bool runNavmesh = false;
+bool runNavmesh = true;
 string navmeshXblocks = "";
 int probeMapId = 0;
 string probeTriggerFolder = "";
@@ -120,6 +120,11 @@ case "--probe-map-entities":
         case "--navmesh":
             runNavmesh = true;
             navmeshXblocks = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--no-navmesh":
+            // quick data-only re-ingest: skip the (first-run hours-long)
+            // full navmesh build
+            runNavmesh = false;
             break;
         case "--probe-effects":
             probeEffects = true;
