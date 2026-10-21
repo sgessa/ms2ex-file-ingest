@@ -42,6 +42,8 @@ public static class ItemProjection {
         property.Add(A("tag"), A(ToSnake(item.Property.Tag.ToString())));
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("gear_score"), (long) item.Property.GearScore);
+        // pets: the npc id the summoned pet renders as (0 for non-pets)
+        property.Add(A("pet_id"), (long) item.Property.PetId);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
         // per-rarity vendor sell prices; shop sell price formula reads these
         property.Add(A("sell_prices"), List(item.Property.SellPrices, price => price));
