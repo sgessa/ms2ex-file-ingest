@@ -71,6 +71,18 @@ public static class SkillProjection {
                 damage.Add(A("damage_by_target_max_hp"), (double) (attack.Damage?.DamageByTargetMaxHp ?? 0f));
                 attackDoc.Add(A("damage"), damage);
 
+                // pet taming: the attack's taming points and trap semantics
+                // (present only on the pet-taming skill lines, e.g. the
+                // taming candy's thrown skill)
+                if (attack.Pet != null) {
+                    var petTaming = new EtfMap();
+                    petTaming.Add(A("taming_group"), (long) attack.Pet.TamingGroup);
+                    petTaming.Add(A("trap_level"), (long) attack.Pet.TrapLevel);
+                    petTaming.Add(A("taming_point"), (long) attack.Pet.TamingPoint);
+                    petTaming.Add(A("forced_taming"), attack.Pet.ForcedTaming);
+                    attackDoc.Add(A("pet_taming"), petTaming);
+                }
+
                 // the animation keyframe this attack fires at
                 attackDoc.Add(A("point"), attack.Point ?? "");
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
