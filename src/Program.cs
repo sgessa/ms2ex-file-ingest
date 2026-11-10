@@ -587,6 +587,14 @@ await WriteSet("pet", () => {
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(PetProjection.Project(entry))));
 });
 
+await WriteSet("pet_npc", () => {
+    var mapper = new PetNpcMapper(xmlReader, language);
+    mapper.Process();
+
+    return mapper.Results.Select(entry =>
+        new KeyValuePair<string, byte[]>($"{entry.NpcId}", EtfWriter.Encode(PetNpcProjection.Project(entry))));
+});
+
 await WriteSet("skill", () => {
     var mapper = new SkillMapper(xmlReader, language);
     mapper.Process();
