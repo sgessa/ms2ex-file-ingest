@@ -68,6 +68,7 @@ dotnet run --project src -- --probe-effects <id,id> # additional-effect document
 dotnet run --project src -- --probe-source <id>     # reverse lookup: what references an effect
 dotnet run --project src -- --probe-ticks           # skills whose effects tick
 dotnet run --project src -- --probe-map <id>        # raw SpawnPointNPC entities of a map
+dotnet run --project src -- --probe-conditions <id,id> # script talk-gating conditions per state
 ```
 
 (`--probe-map` needs `Resource/Exported.m2d`.)
@@ -131,7 +132,40 @@ Only metadata actually consumed by ms2ex:
 | `skill:<id>`         | ~10k           | properties, per-level data, motion properties   |
 | `additional-effect:` | ~14.5k         | buff properties, shield, status values          |
 | `quest:<id>`         | ~3k + index    | quest metadata, rewards, conditions, quest index |
-| `script:<id>`        | ~3.5k          | npc/quest talk scripts: states, contents, buttons |
+| `script:<id>`        | ~3.5k          | npc/quest talk scripts: states, contents, buttons, per-state talk-gating conditions |
+
+### The script docs' `conditions` block
+
+`npcScriptCondition_Final.xml` / `QuestScriptCondition_final.xml` (Server.m2d)
+gate which talk states a character may see. Their rows ride along in the
+`script:<id>` document as `conditions: %{state_id => condition}`, present only
+for owners that carry condition rows. A state missing from the map is
+unrestricted; a `nil` field inside a condition imposes no constraint:
+
+```
+conditions: %{
+  30 => %{
+    job: [60, 70],                        # allowed job codes
+    quest_started: %{50001533 => false},  # quest must (not) be started
+    quest_completed: %{50001533 => true}, # quest must (not) be completed
+    items: [%{item_id: 40000000, amount: 1, required: true}],
+    buff: %{value: 123, required: true},  # buff must (not) be held
+    meso: %{value: 10000, required: true},# meso must (not) be >= value
+    level: %{value: 30, required: true},  # level must (not) be >= value
+    achieve_completed: %{value: 500, required: true},
+    death_penalty: false,                 # death penalty must be active
+    in_guild: false,                      # character must be in a guild
+    maid: %{authority, expired, ready_to_pay, closeness_rank,
+           closeness_time, mood_time, days_before_expired},
+    wedding: %{user_state, has_reservation, marriage_days,
+               hall_state, cooling_off},
+  }
+}
+```
+
+A `required: false` negates the assertion ("quest must NOT be started", "level
+must be below the value"). The maid and wedding blocks mirror the raw rows;
+the reference talk flow does not evaluate them yet.
 | `table:<filename>`   | 13             | userstat, job, exp, itemoption\*, magicpath, drop tables, chatemoticon, nametagsymbol, server.constants |
 | `map:<id>`           | ~1.2k          | boundings, spawns, portals (merged xblock data) |
 

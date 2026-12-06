@@ -8,10 +8,13 @@ namespace Maple2.File.Ingest.Projection;
 /// <summary>
 /// Projects ScriptMetadata into the `script:<id>` documents consumed by
 /// ms2ex NPC talk flows: npc scripts keyed by npc id, quest scripts keyed by
-/// quest id.
+/// quest id. The script condition tables (npc/quest script talk gating) ride
+/// along as the doc's `conditions` block when the owner has condition rows.
 /// </summary>
 public static class ScriptProjection {
-    public static EtfMap Project(ScriptMetadata script) {
+    public static EtfMap Project(ScriptMetadata script) => Project(script, conditions: null);
+
+    public static EtfMap Project(ScriptMetadata script, IDictionary<int, EtfMap>? conditions) {
         var doc = new EtfMap();
         doc.Add(A("id"), (long) script.Id);
         doc.Add(A("type"), A(ToSnake(script.Type.ToString())));
@@ -22,6 +25,11 @@ public static class ScriptProjection {
         }
 
         doc.Add(A("states"), states);
+
+        if (conditions != null && conditions.TryGetValue(script.Id, out EtfMap? conditionDocs)) {
+            doc.Add(A("conditions"), conditionDocs);
+        }
+
         return doc;
     }
 

@@ -38,4 +38,8 @@
       </None>
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="ms2ex-file-ingest.Tests" />
+    </ItemGroup>
+
 </Project>

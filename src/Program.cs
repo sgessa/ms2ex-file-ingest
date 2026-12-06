@@ -48,6 +48,8 @@ bool probeMap = false;
 bool probeCubeSkills = false;
 bool probeTrigger = false;
 bool probeScript = false;
+bool probeConditions = false;
+HashSet<int> probeConditionIds = [];
 bool probeNpc = false;
 string probeNavmeshFile = "";
 string probeNavmeshQuery = "";
@@ -141,6 +143,13 @@ case "--probe-map-entities":
         case "--probe-script":
             probeScript = true;
             probeScriptIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-conditions":
+            probeConditions = true;
+            probeConditionIds = (i + 1 < args.Length ? args[++i] : "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
@@ -448,6 +457,11 @@ if (probeScript) {
     return;
 }
 
+if (probeConditions) {
+    ProbeConditions(serverReader, probeConditionIds);
+    return;
+}
+
 if (probeSpawnTag) {
     ProbeSpawnTag(xmlReader, probeSpawnTagMapId);
     return;
@@ -566,10 +580,15 @@ await WriteSet("quest", () => {
 });
 
 await WriteSet("script", () => {
+    // talk-gating conditions per script state; owners without condition rows
+    // get no conditions block
+    var conditionMapper = new ScriptConditionMapper(serverReader);
+    var conditions = conditionMapper.Conditions();
+
     var mapper = new ScriptMapper(xmlReader, language);
     mapper.Process();
     return mapper.Results.Select(script =>
-        new KeyValuePair<string, byte[]>($"{script.Id}", EtfWriter.Encode(ScriptProjection.Project(script))));
+        new KeyValuePair<string, byte[]>($"{script.Id}", EtfWriter.Encode(ScriptProjection.Project(script, conditions))));
 });
 
 await WriteSet("achievement", () => {
@@ -1060,6 +1079,71 @@ void ProbeQuest(M2dReader xmlReader, HashSet<int> ids) {
         Console.WriteLine($"  RemoteComplete={quest.RemoteComplete}");
     }
 }
+
+// Dumps the projected script-condition rows for the given npc/quest ids: the
+// `conditions` block that rides along in `script:<id>` documents.
+void ProbeConditions(M2dReader serverReader, HashSet<int> ids) {
+    if (ids.Count == 0) {
+        Console.WriteLine("usage: --probe-conditions <id,id>  (npc ids or quest ids)");
+        return;
+    }
+
+    var conditions = new ScriptConditionMapper(serverReader).Conditions();
+
+    foreach (int id in ids) {
+        if (!conditions.TryGetValue(id, out EtfMap? states)) {
+            Console.WriteLine($"===== no condition rows for {id} =====");
+            continue;
+        }
+
+        Console.WriteLine($"===== conditions {id} =====");
+        foreach (KeyValuePair<object, object?> state in states) {
+            Console.WriteLine($"  state {state.Key}:");
+            FormatDoc(state.Value!, 2);
+        }
+    }
+}
+
+// renders a projected ETF doc as indented `key: value` lines for probes
+void FormatDoc(object? value, int indent) {
+    string pad = new string(' ', indent * 2);
+
+    switch (value) {
+        case EtfMap map:
+            foreach (KeyValuePair<object, object?> pair in map) {
+                if (pair.Value is EtfMap or List<object?>) {
+                    Console.WriteLine($"{pad}{KeyString(pair.Key)}:");
+                    FormatDoc(pair.Value, indent + 1);
+                } else {
+                    Console.WriteLine($"{pad}{KeyString(pair.Key)}: {ValueString(pair.Value)}");
+                }
+            }
+
+            break;
+        case List<object?> list:
+            foreach (object? entry in list) {
+                if (entry is EtfMap or List<object?>) {
+                    FormatDoc(entry, indent);
+                    Console.WriteLine(pad + "-");
+                } else {
+                    Console.WriteLine($"{pad}- {ValueString(entry)}");
+                }
+            }
+
+            break;
+        default:
+            Console.WriteLine($"{pad}{ValueString(value)}");
+            break;
+    }
+}
+
+string KeyString(object key) => key is Atom atom ? atom.Name : key.ToString() ?? "";
+
+string ValueString(object? value) => value switch {
+    Atom atom => atom.Name,
+    null => "nil",
+    _ => value.ToString() ?? "",
+};
 
 void ProbeScript(M2dReader xmlReader, HashSet<int> ids) {
     if (ids.Count == 0) {
