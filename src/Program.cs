@@ -43,6 +43,7 @@ bool probeTicks = false;
 bool probeAnimation = false;
 bool probeEffects = false;
 bool probeSkill = false;
+bool surveyAttackConditions = false;
 bool probeSource = false;
 bool probeMap = false;
 bool probeCubeSkills = false;
@@ -188,6 +189,9 @@ case "--probe-map-entities":
                 .Select(long.Parse)
                 .ToHashSet();
             break;
+        case "--survey-attack-conditions":
+            surveyAttackConditions = true;
+            break;
         case "--probe-source":
             probeSource = true;
             probeEffectIds = (i + 1 < args.Length ? args[++i] : "")
@@ -314,6 +318,11 @@ if (probeEffects) {
 
 if (probeSkill) {
     ProbeSkills(xmlReader);
+    return;
+}
+
+if (surveyAttackConditions) {
+    SurveyAttackConditions(xmlReader);
     return;
 }
 
@@ -769,6 +778,115 @@ void ProbeSkills(M2dReader xmlReader) {
             }
         }
         Console.WriteLine();
+    }
+}
+
+// audits every attack conditionSkill entry across all skills: which
+// beginCondition aspects are populated on non-splash on-hit entries —
+// the ones ms2ex would have to evaluate to gate mob hit effects —
+// bucketed by player (id < 40000000) vs mob (>= 40000000... mob skills
+// live in the 50xxxxxx range) skills
+void SurveyAttackConditions(M2dReader xmlReader) {
+    var parser = new SkillParser(xmlReader, language);
+
+    int playerAttacks = 0, mobAttacks = 0;
+    int playerEntries = 0, mobEntries = 0;
+    int playerSplash = 0, mobSplash = 0;
+    int playerOnDamage = 0, mobOnDamage = 0;
+    int playerWithBegin = 0, mobWithBegin = 0;
+    var aspects = new SortedDictionary<string, int>();
+    var playerTargetTypes = new SortedDictionary<int, int>();
+    var mobTargetTypes = new SortedDictionary<int, int>();
+
+    void Tally(string aspect, bool mob) {
+        string key = mob ? "mob  " : "player";
+        string full = $"{key} {aspect}";
+        aspects[full] = aspects.GetValueOrDefault(full) + 1;
+    }
+
+    void TallySub(string kind, Maple2.File.Parser.Xml.Skill.SubConditionTarget? sub, bool mob) {
+        if (sub == null) {
+            return;
+        }
+
+        if (sub.hasBuffID.Length > 0) Tally($"{kind}.hasBuff", mob);
+        if (sub.hasNotBuffID.Length > 0) Tally($"{kind}.hasNotBuff", mob);
+        if (sub.eventCondition != 0) Tally($"{kind}.eventCondition={sub.eventCondition}", mob);
+        if (sub.hasSkillID != 0) Tally($"{kind}.hasSkill", mob);
+        if (sub.NpcIDs.Length > 0) Tally($"{kind}.npcIds", mob);
+        if (sub.requireStates.Length > 0) Tally($"{kind}.states", mob);
+        if (sub.requireSubStates.Length > 0) Tally($"{kind}.subStates", mob);
+        if (sub.requireMasteryTypes.Length > 0) Tally($"{kind}.mastery", mob);
+        if (sub.compareStat is { Count: > 0 }) Tally($"{kind}.stat", mob);
+        if (sub.targetCheckRange > 0 || sub.targetInRangeCount > 0 || sub.targetFriendly != 0) Tally($"{kind}.inRange", mob);
+        if (sub.eventSkillID.Length > 0) Tally($"{kind}.eventSkill", mob);
+        if (sub.checkActivateBuff.Length > 0) Tally($"{kind}.checkActivateBuff", mob);
+    }
+
+    foreach ((int id, string _, Maple2.File.Parser.Xml.Skill.SkillData data) in parser.Parse()) {
+        if (data.basic == null) continue;
+
+        bool mob = id >= 50_000_000;
+        foreach (var level in data.level) {
+            foreach (var motion in level.motion ?? []) {
+                foreach (var attack in motion.attack ?? []) {
+                    if (mob) {
+                        mobAttacks++;
+                    } else {
+                        playerAttacks++;
+                    }
+
+                    foreach (var ts in attack.conditionSkill ?? []) {
+                        if (mob) {
+                            mobEntries++;
+                        } else {
+                            playerEntries++;
+                        }
+
+                        if (ts.splash) {
+                            if (mob) mobSplash++; else playerSplash++;
+                            continue;
+                        }
+
+                        if (ts.dependOnDamageCount) {
+                            if (mob) mobOnDamage++; else playerOnDamage++;
+                        }
+
+                        if (mob) {
+                            mobTargetTypes[ts.skillTarget] = mobTargetTypes.GetValueOrDefault(ts.skillTarget) + 1;
+                        } else {
+                            playerTargetTypes[ts.skillTarget] = playerTargetTypes.GetValueOrDefault(ts.skillTarget) + 1;
+                        }
+
+                        if (ts.beginCondition == null) continue;
+                        if (mob) mobWithBegin++; else playerWithBegin++;
+
+                        var bc = ts.beginCondition;
+                        bool statPopulated = bc.stat != null && bc.stat.GetType().GetFields().Any(f => Convert.ChangeType(f.GetValue(bc.stat), f.FieldType) switch {
+                            long l => l != 0,
+                            float f2 => f2 != 0,
+                            _ => false
+                        });
+                        if (statPopulated) Tally("stat", mob);
+
+                        TallySub("target", bc.skillTarget, mob);
+                        TallySub("owner", bc.skillOwner, mob);
+                        TallySub("caster", bc.skillCaster, mob);
+                    }
+                }
+            }
+        }
+    }
+
+    Console.WriteLine($"attacks: player={playerAttacks} mob={mobAttacks}");
+    Console.WriteLine($"on-hit+on-damage entries: player={playerEntries} mob={mobEntries}");
+    Console.WriteLine($"  splash entries:         player={playerSplash} mob={mobSplash}");
+    Console.WriteLine($"  non-splash onDamage:    player={playerOnDamage} mob={mobOnDamage}");
+    Console.WriteLine($"  non-splash with begin:  player={playerWithBegin} mob={mobWithBegin}");
+    Console.WriteLine($"skillTarget types: player=[{string.Join(", ", playerTargetTypes.Select(kv => kv.Key + ":" + kv.Value))}] mob=[{string.Join(", ", mobTargetTypes.Select(kv => kv.Key + ":" + kv.Value))}]");
+    Console.WriteLine("populated condition aspects:");
+    foreach ((string aspect, int count) in aspects) {
+        Console.WriteLine($"  {aspect}: {count}");
     }
 }
 
