@@ -104,6 +104,9 @@ public static class SkillProjection {
                 range.Add(A("apply_target"), (long) attack.Range.ApplyTarget);
                 attackDoc.Add(A("range"), range);
 
+                // how many targets the attack resolves per cast
+                attackDoc.Add(A("target_count"), (long) attack.TargetCount);
+
                 // splash tick interval read via attacks[].skills[].splash.interval
                 var skills = new List<object?>();
                 foreach (SkillEffectMetadata effect in attack.Skills ?? []) {
@@ -122,6 +125,7 @@ public static class SkillProjection {
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
                     effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
+                    effectDoc.Add(A("condition"), ConditionDoc(effect.Condition));
 
                     skills.Add(effectDoc);
                 }
@@ -147,6 +151,7 @@ public static class SkillProjection {
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
                     effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
+                    effectDoc.Add(A("condition"), ConditionDoc(effect.Condition));
 
                     skillsOnDamage.Add(effectDoc);
                 }
@@ -197,4 +202,39 @@ public static class SkillProjection {
 
     private static List<object?> BeginConditionToList(BeginCondition condition) =>
         new(); // conditions are consumed as opaque lists by ms2ex (nil-tolerant)
+
+    // the on-hit gate ms2ex evaluates: buff-presence requirements on the
+    // owner/caster/target — the only aspects populated on attack
+    // conditionSkill entries (the survey probe --survey-attack-conditions
+    // audits the data). EventConditionType.Activate is 0, matching the
+    // default applied event
+    private static EtfMap ConditionDoc(SkillEffectMetadataCondition? condition) {
+        var doc = new EtfMap();
+        doc.Add(A("skill_target"), (long) (condition?.Target ?? 0));
+        doc.Add(A("skill_owner"), (long) (condition?.Owner ?? 0));
+        doc.Add(A("owner"), ConditionTargetDoc(condition?.Condition?.Owner));
+        doc.Add(A("caster"), ConditionTargetDoc(condition?.Condition?.Caster));
+        doc.Add(A("target"), ConditionTargetDoc(condition?.Condition?.Target));
+        return doc;
+    }
+
+    private static EtfMap ConditionTargetDoc(BeginConditionTarget? target) {
+        var doc = new EtfMap();
+        doc.Add(A("event_type"), (long) (target?.Event.Type ?? 0));
+
+        var buffs = new List<object?>();
+        foreach (BeginConditionTarget.HasBuff buff in target?.Buff ?? []) {
+            var entry = new EtfMap();
+            entry.Add(A("id"), (long) buff.Id);
+            entry.Add(A("level"), (long) buff.Level);
+            entry.Add(A("owned"), buff.Owned);
+            entry.Add(A("count"), (long) buff.Count);
+            entry.Add(A("compare"), (long) buff.Compare);
+            buffs.Add(entry);
+        }
+
+        doc.Add(A("has_buff"), buffs);
+        doc.Add(A("has_not_buff"), (target?.HasNotBuffIds ?? []).Select(id => (object?) (long) id).ToList());
+        return doc;
+    }
 }
