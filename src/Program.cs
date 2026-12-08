@@ -24,6 +24,7 @@ using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.Parser;
 using Maple2.File.Parser.Xml.Table;
+using Maple2.File.Parser.Xml.AI;
 using Maple2.File.Parser.Flat;
 using Maple2.File.Parser.MapXBlock;
 using Maple2.File.Parser.Xml.Table.Server;
@@ -48,6 +49,8 @@ bool probeSource = false;
 bool probeMap = false;
 bool probeCubeSkills = false;
 bool probeTrigger = false;
+bool probeAi = false;
+string probeAiName = "";
 bool probeScript = false;
 bool probeConditions = false;
 HashSet<int> probeConditionIds = [];
@@ -99,6 +102,10 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-map":
             probeMap = true;
             probeMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapIdValue) ? probeMapIdValue : 0;
+            break;
+case "--probe-ai":
+            probeAi = true;
+            probeAiName = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
 case "--probe-trigger":
             probeTrigger = true;
@@ -351,6 +358,11 @@ if (probeTriggerAction) {
     return;
 }
 
+if (probeAi) {
+    ProbeAi(xmlReader, probeAiName);
+    return;
+}
+
 if (probeCubeSkills) {
     string exportedPathCs = Path.Combine(ms2Root, "Resource/Exported.m2d");
     using var expReaderCs = new M2dReader(exportedPathCs);
@@ -565,6 +577,22 @@ await WriteSet("npc", () => {
 
     return mapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(NpcProjection.Project(entry))));
+});
+
+await WriteSet("pet", () => {
+    var mapper = new PetMapper(xmlReader, language);
+    mapper.Process();
+
+    return mapper.Results.Select(entry =>
+        new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(PetProjection.Project(entry))));
+});
+
+await WriteSet("pet_npc", () => {
+    var mapper = new PetNpcMapper(xmlReader, language);
+    mapper.Process();
+
+    return mapper.Results.Select(entry =>
+        new KeyValuePair<string, byte[]>($"{entry.NpcId}", EtfWriter.Encode(PetNpcProjection.Project(entry))));
 });
 
 await WriteSet("skill", () => {
@@ -1055,6 +1083,75 @@ void ProbeTrigger(M2dReader xmlReader, string folder) {
 // an action's real argument shapes can be surveyed before implementing it.
 // Matches on the canonical snake_case name after translating the raw
 // localized name the same way the extractor does.
+
+// Dumps an AI decision-tree script (the ai/*.xml xblock entries) as an
+// indented tree: node/condition type with its scalar attributes, so a
+// behavior can be implemented against the client's actual script rather
+// than guessed at.
+void ProbeAi(M2dReader xmlReader, string name) {
+    string serverPath = Path.Combine(ms2Root, "Server.m2d");
+    using var serverReader = new M2dReader(serverPath);
+    var parser = new AiParser(serverReader);
+
+    if (string.IsNullOrEmpty(name)) {
+        Console.WriteLine("all ai scripts:");
+        foreach ((string aiName, _) in parser.Parse()) {
+            Console.WriteLine($"  {aiName}");
+        }
+
+        return;
+    }
+
+    int hits = 0;
+    foreach ((string scriptName, NpcAi data) in parser.Parse()) {
+        if (!scriptName.Contains(name, StringComparison.OrdinalIgnoreCase)) {
+            continue;
+        }
+
+        Console.WriteLine($"=== {scriptName} ===");
+        DumpAiEntries(data.Reserved, "reserved", "  ");
+        DumpAiEntries(data.Battle, "battle", "  ");
+        DumpAiEntries(data.BattleEnd, "battleEnd", "  ");
+
+        foreach (AiPresetEntry preset in data.AiPresets) {
+            Console.WriteLine($"  preset {preset.name}:");
+            DumpAiEntries(preset.Entries, "", "    ");
+        }
+
+        hits++;
+    }
+    Console.WriteLine($"{hits} script(s) matching {name}");
+}
+
+void DumpAiEntries(IEnumerable<Entry> entries, string label, string indent) {
+    if (label != "") {
+        Console.WriteLine($"{indent}{label}:");
+    }
+
+    foreach (Entry entry in entries) {
+        DumpAiEntry(entry, label == "" ? indent : indent + "  ");
+    }
+}
+
+void DumpAiEntry(Entry entry, string indent) {
+    var scalars = entry.GetType()
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+        .Where(field => field.FieldType.IsPrimitive || field.FieldType == typeof(string) ||
+                        field.FieldType == typeof(System.Numerics.Vector3))
+        .Select(field => $"{field.Name}={field.GetValue(entry)}");
+
+    string kind = entry is ConditionEntry ? "cond" : "node";
+    Console.WriteLine($"{indent}[{kind}] {entry.GetType().Name} name={entry.name} {string.Join(" ", scalars)}");
+
+    IEnumerable<Entry> children = entry switch {
+        NodeEntry node => node.Entries,
+        ConditionEntry condition => condition.Entries,
+        _ => Enumerable.Empty<Entry>()
+    };
+
+    DumpAiEntries(children, "", indent + "  ");
+}
+
 void ProbeTriggerAction(M2dReader xmlReader, string action) {
     if (string.IsNullOrEmpty(action)) {
         Console.WriteLine("usage: --probe-trigger-action <name>  (e.g. set_skill)");

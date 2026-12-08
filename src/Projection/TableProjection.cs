@@ -33,6 +33,7 @@ public static class TableProjection {
             ChatStickerTable chatSticker => Wrap(ProjectChatSticker(chatSticker)),
             ExpTable exp => Wrap(ProjectExp(exp)),
             CommonExpTable commonExp => Wrap(ProjectCommonExp(commonExp)),
+            PetExpTable petExp => Wrap(ProjectPetExp(petExp)),
             MasteryRecipeTable masteryRecipe => Wrap(ProjectMasteryRecipe(masteryRecipe)),
             MasteryRewardTable masteryReward => Wrap(ProjectMasteryReward(masteryReward)),
             MasteryDifferentialFactorTable factors => Wrap(ProjectMasteryDifferentialFactor(factors)),
@@ -413,6 +414,22 @@ public static class TableProjection {
 
         var table = new EtfMap();
         table.Add(A("entries"), entries);
+        return table;
+    }
+
+    // level -> rarity (1 = normal .. 6 = artifact) -> exp to next level
+    private static EtfMap ProjectPetExp(PetExpTable petExp) {
+        var levels = new EtfMap();
+        foreach ((short level, IReadOnlyDictionary<int, long> rarities) in petExp.Exp) {
+            var rarityDoc = new EtfMap();
+            foreach ((int rarity, long exp) in rarities) {
+                rarityDoc.Add(rarity.ToString(), exp);
+            }
+            levels.Add(level.ToString(), rarityDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("levels"), levels);
         return table;
     }
 

@@ -72,6 +72,7 @@ public class TableMapper : TypeMapper<TableMetadata> {
         yield return new TableMetadata { Name = TableNames.NAME_TAG_SYMBOL, Table = ParseInsigniaTable() };
         yield return new TableMetadata { Name = TableNames.EXP, Table = ParseExpTable() };
         yield return new TableMetadata { Name = TableNames.COMMON_EXP, Table = ParseCommonExpTable() };
+        yield return new TableMetadata { Name = TableNames.PET_EXP, Table = ParsePetExpTable() };
         yield return new TableMetadata { Name = TableNames.UGC_DESIGN, Table = ParseUgcDesignTable() };
         yield return new TableMetadata { Name = TableNames.LEARNING_QUEST, Table = ParseLearningQuestTable() };
         yield return new TableMetadata { Name = TableNames.BLACK_MARKET_TABLE, Table = ParseBlackMarketTable() };
@@ -1252,6 +1253,21 @@ public class TableMapper : TypeMapper<TableMetadata> {
             results.Add(ToExpType(type), new CommonExpTable.Entry(ExpTableId: exp.expTableID, Factor: exp.factor));
         }
         return new CommonExpTable(results);
+    }
+
+    private PetExpTable ParsePetExpTable() {
+        var results = new Dictionary<short, IReadOnlyDictionary<int, long>>();
+        foreach ((short level, PetExp exp) in parser.ParsePetExp()) {
+            results[level] = new Dictionary<int, long> {
+                { 1, exp.normal },
+                { 2, exp.rare },
+                { 3, exp.elite },
+                { 4, exp.excellent },
+                { 5, exp.legendary },
+                { 6, exp.artifact },
+            };
+        }
+        return new PetExpTable(results);
     }
 
     private static ExpType ToExpType(CommonExpType commonExpType) {

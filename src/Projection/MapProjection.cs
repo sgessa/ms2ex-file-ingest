@@ -264,7 +264,7 @@ public static class MapProjection {
         // the client advertises for the map. Several rows can join the same
         // volume, so their pools merge into one spawn doc per region id — a
         // mob's merged weight is the sum over the rows that admit it
-        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, SortedDictionary<int, long> WeightById, long Population, long Cooldown)>();
+        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, SortedDictionary<int, long> WeightById, long Population, long Cooldown, int PetSpawnRate, long PetPopulation, IReadOnlyDictionary<int, int> PetIds)>();
 
         foreach (MapMetadataSpawn spawn in map.Spawns) {
             if (npcsByTag == null || spawn.Population <= 0 || spawn.Tags.Length == 0) continue;
@@ -286,13 +286,20 @@ public static class MapProjection {
                 foreach ((int npcId, long weight) in weightById) {
                     existing.WeightById[npcId] = existing.WeightById.GetValueOrDefault(npcId) + weight;
                 }
-                regionMobSpawns[spawn.Id] = (existing.Region, existing.WeightById, existing.Population + spawn.Population, existing.Cooldown);
+                regionMobSpawns[spawn.Id] = (
+                    existing.Region,
+                    existing.WeightById,
+                    existing.Population + spawn.Population,
+                    existing.Cooldown,
+                    Math.Max(existing.PetSpawnRate, spawn.PetSpawnRate),
+                    existing.PetPopulation + spawn.PetPopulation,
+                    existing.PetIds.Count > 0 ? existing.PetIds : spawn.PetIds);
             } else {
-                regionMobSpawns[spawn.Id] = (region, weightById, spawn.Population, (long) spawn.Cooldown);
+                regionMobSpawns[spawn.Id] = (region, weightById, spawn.Population, (long) spawn.Cooldown, spawn.PetSpawnRate, spawn.PetPopulation, spawn.PetIds);
             }
         }
 
-        foreach ((int spawnId, (Ms2RegionSpawn region, SortedDictionary<int, long> weightById, long population, long cooldown)) in regionMobSpawns) {
+        foreach ((int spawnId, (Ms2RegionSpawn region, SortedDictionary<int, long> weightById, long population, long cooldown, int petSpawnRate, long petPopulation, IReadOnlyDictionary<int, int> petIds)) in regionMobSpawns) {
             var mobDoc = new EtfMap();
             mobDoc.Add(A("spawn_point_id"), (long) spawnId);
             mobDoc.Add(A("npc_ids"), weightById.Keys.Select(id => (long) id).ToList());
@@ -301,6 +308,12 @@ public static class MapProjection {
             mobDoc.Add(A("population"), population);
             mobDoc.Add(A("position"), Vec(region.Position));
             mobDoc.Add(A("rotation"), Vec(region.Rotation));
+            // wild pets: a spawn rolls pet_spawn_rate per cycle; the pet pool
+            // mirrors npc_ids/weights (0 = that mob has no pet), capped at
+            // pet_population concurrent pets
+            mobDoc.Add(A("pet_spawn_rate"), (long) petSpawnRate);
+            mobDoc.Add(A("pet_population"), petPopulation);
+            mobDoc.Add(A("pet_ids"), weightById.Keys.Select(id => (long) petIds.GetValueOrDefault(id)).ToList());
             mobSpawns.Add(mobDoc);
         }
 
