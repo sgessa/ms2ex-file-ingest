@@ -24,6 +24,8 @@ public static class ItemProjection {
         limit.Add(A("job_recommends"), List(item.Limit.JobRecommends, job => (long) job));
         limit.Add(A("transfer_type"), (long) item.Limit.TransferType);
         limit.Add(A("trade_max_rarity"), (long) item.Limit.TradeMaxRarity);
+        // whether npc shops will buy the item back
+        limit.Add(A("shop_sell"), item.Limit.ShopSell);
         doc.Add(A("limit"), limit);
 
         // job filtering in helpers/item_box.ex
@@ -41,6 +43,9 @@ public static class ItemProjection {
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("gear_score"), (long) item.Property.GearScore);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
+        // per-rarity vendor sell prices; shop sell price formula reads these
+        property.Add(A("sell_prices"), List(item.Property.SellPrices, price => price));
+        property.Add(A("custom_sell_prices"), List(item.Property.CustomSellPrices, price => price));
         doc.Add(A("property"), property);
 
         var option = new EtfMap();

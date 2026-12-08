@@ -531,6 +531,13 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "fish.xml",
         EtfWriter.Encode(FishProjection.Project(new ServerFishMapper(serverReader).Fish()))));
+    var shopMapper = new ServerShopMapper(serverReader);
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "server.shop.xml",
+        EtfWriter.Encode(shopMapper.Shop())));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "server.shopitem.xml",
+        EtfWriter.Encode(shopMapper.ShopItems())));
 
     return docs;
 });

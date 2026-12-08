@@ -21,7 +21,10 @@ public static class NpcProjection {
         basic.Add(A("friendly"), (long) npc.Basic.Friendly);
         basic.Add(A("class"), (long) npc.Basic.Class);
         basic.Add(A("level"), (long) npc.Basic.Level);
+        basic.Add(A("kind"), (long) npc.Basic.Kind);
         basic.Add(A("custom_exp"), (long) npc.Basic.CustomExp);
+        // vendor shop id; 0 when the npc has no shop
+        basic.Add(A("shop_id"), (long) npc.Basic.ShopId);
         doc.Add(A("basic"), basic);
 
         // aggro sight ranges (client units): sight bands for target
