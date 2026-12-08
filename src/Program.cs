@@ -623,6 +623,14 @@ await WriteSet("quest", () => {
     return docs;
 });
 
+await WriteSet("quest_chapter", () => {
+    var mapper = new QuestChapterMapper(xmlReader, language);
+    mapper.Process();
+
+    return mapper.Results.Select(entry =>
+        new KeyValuePair<string, byte[]>($"{entry.ChapterId}", EtfWriter.Encode(QuestChapterProjection.Project(entry))));
+});
+
 await WriteSet("script", () => {
     // talk-gating conditions per script state; owners without condition rows
     // get no conditions block
