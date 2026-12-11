@@ -105,7 +105,7 @@ public class ServerMeretMarketMapperTests {
     }
 
     [Fact]
-    public void SkipsHiddenLegacyRowsUnlessAskedTo() {
+    public void KeepsHiddenLegacyRowsWithTheirVisibility() {
         XElement legacy = XElement.Parse("""
             <ms2>
               <item sn="2001" id="50100001" category="potion" price="10" visible="0" />
@@ -115,11 +115,33 @@ public class ServerMeretMarketMapperTests {
             """);
         HashSet<int> items = [50100001, 50100002, 50100003];
 
-        EtfMap visible = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items));
-        Assert.Equal(["2002", "2003"], visible.Select(pair => (string) pair.Key).Order());
+        EtfMap entries = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items));
+        Assert.Equal(["2001", "2002", "2003"], entries.Select(pair => (string) pair.Key).Order());
 
-        EtfMap all = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items, includeHiddenLegacy: true));
-        Assert.Equal(["2001", "2002", "2003"], all.Select(pair => (string) pair.Key).Order());
+        // hidden rows are part of the document: the market consumer filters
+        // them when it builds the catalog
+        Assert.Equal(false, Entry(Sub(entries, "2001"), "visible"));
+        Assert.Equal(true, Entry(Sub(entries, "2002"), "visible"));
+        // a row without the attribute is visible
+        Assert.Equal(true, Entry(Sub(entries, "2003"), "visible"));
+    }
+
+    [Fact]
+    public void HiddenRowDoesNotShadowTheVisibleRowOfTheSameItem() {
+        XElement legacy = XElement.Parse("""
+            <ms2>
+              <item sn="2001" id="50100001" category="potion" price="10" visible="0" />
+              <item sn="2002" id="50100001" category="potion" price="12" />
+            </ms2>
+            """);
+        HashSet<int> items = [50100001];
+
+        EtfMap entries = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items));
+
+        // visible rows claim their item first, so the hidden duplicate is skipped
+        var sold = entries.Select(pair => (string) pair.Key).Order().ToList();
+        Assert.Equal(["2002"], sold);
+        Assert.Equal(true, Entry(Sub(entries, "2002"), "visible"));
     }
 
     [Fact]

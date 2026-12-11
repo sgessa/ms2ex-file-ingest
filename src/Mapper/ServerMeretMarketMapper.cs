@@ -16,7 +16,9 @@ namespace Maple2.File.Ingest.Mapper;
 ///
 /// The catalog comes from Server.m2d table/Server/shop_merat_custom.xml; the
 /// older table/Server/shop_merat.xml fills in the items the custom table does
-/// not list.
+/// not list. Legacy rows keep their `visible` attribute: hidden rows are part
+/// of the document, and the market consumer filters them when it builds the
+/// catalog.
 /// </summary>
 public sealed class ServerMeretMarketMapper {
     private const string CatalogFile = "table/server/shop_merat_custom.xml";
@@ -49,15 +51,14 @@ public sealed class ServerMeretMarketMapper {
 
     /// <summary>
     /// Catalog entries keyed by stringified id. Legacy entries are kept only
-    /// for items that exist (`knownItemIds`); legacy rows marked
-    /// `visible="0"` are skipped unless `includeHiddenLegacy` is set.
+    /// for items that exist (`knownItemIds`), carrying their `visible`
+    /// attribute: hidden rows are part of the document.
     /// </summary>
-    public EtfMap Market(IReadOnlySet<int> knownItemIds, bool includeHiddenLegacy) {
-        return Market(Load(serverReader, CatalogFile), Load(serverReader, LegacyCatalogFile), knownItemIds, includeHiddenLegacy);
+    public EtfMap Market(IReadOnlySet<int> knownItemIds) {
+        return Market(Load(serverReader, CatalogFile), Load(serverReader, LegacyCatalogFile), knownItemIds);
     }
 
-    internal static EtfMap Market(XElement catalog, XElement legacyCatalog, IReadOnlySet<int> knownItemIds,
-                                  bool includeHiddenLegacy = false) {
+    internal static EtfMap Market(XElement catalog, XElement legacyCatalog, IReadOnlySet<int> knownItemIds) {
         var entries = new Dictionary<long, EtfMap>();
         var takenIds = new HashSet<long>();
         var takenItems = new HashSet<long>();
@@ -79,6 +80,24 @@ public sealed class ServerMeretMarketMapper {
             takenItems.Add(Int(parent, "itemID"));
         }
 
+        // visible legacy rows claim their item and id first: a hidden row
+        // only fills in an item the visible catalog does not already sell
+        AddLegacyRows(entries, takenIds, takenItems, legacyCatalog, knownItemIds, visible: true);
+        AddLegacyRows(entries, takenIds, takenItems, legacyCatalog, knownItemIds, visible: false);
+
+        var docs = new EtfMap();
+        foreach ((long id, EtfMap entry) in entries) {
+            docs.Add(id.ToString(CultureInfo.InvariantCulture), entry);
+        }
+
+        return new EtfMap {
+            { A("table"), new EtfMap { { A("entries"), docs } } },
+        };
+    }
+
+    private static void AddLegacyRows(Dictionary<long, EtfMap> entries, HashSet<long> takenIds,
+                                      HashSet<long> takenItems, XElement legacyCatalog,
+                                      IReadOnlySet<int> knownItemIds, bool visible) {
         foreach (XElement node in legacyCatalog.Elements("item")) {
             long itemId = Int(node, "id");
             long sn = Int(node, "sn");
@@ -86,7 +105,7 @@ public sealed class ServerMeretMarketMapper {
             long salePrice = Or(Int(node, "salePrice"), price);
             List<(int Days, long Price, long SalePrice)> options = price == 0 ? PeriodOptions(node) : [];
 
-            if (!includeHiddenLegacy && Text(node, "visible") == "0") {
+            if ((Text(node, "visible") != "0") != visible) {
                 continue;
             }
 
@@ -115,20 +134,11 @@ public sealed class ServerMeretMarketMapper {
             var bundles = new List<object?>();
             foreach ((int days, long optionPrice, long optionSalePrice) in options.Skip(1)) {
                 long bundleId = LegacyPeriodIdBase + sn * 10 + days % 10;
-                bundles.Add(LegacyEntry(node, bundleId, sn, days, optionPrice, optionSalePrice, []));
+                bundles.Add(LegacyEntry(node, bundleId, sn, days, optionPrice, optionSalePrice, visible, []));
             }
 
-            entries[sn] = LegacyEntry(node, sn, 0, duration, price, salePrice, bundles);
+            entries[sn] = LegacyEntry(node, sn, 0, duration, price, salePrice, visible, bundles);
         }
-
-        var docs = new EtfMap();
-        foreach ((long id, EtfMap entry) in entries) {
-            docs.Add(id.ToString(CultureInfo.InvariantCulture), entry);
-        }
-
-        return new EtfMap {
-            { A("table"), new EtfMap { { A("entries"), docs } } },
-        };
     }
 
     // a quantity bundle (`node` != `parent`) shares its parent's item, tab,
@@ -140,6 +150,7 @@ public sealed class ServerMeretMarketMapper {
         return new EtfMap {
             { A("id"), Int(node, "id") },
             { A("parent_id"), parentId },
+            { A("visible"), true },
             { A("tab_id"), Int(parent, "tabID") },
             { A("banner"), Text(node, "banner") },
             { A("banner_tag"), Int(node, "bannerTag") },
@@ -171,10 +182,11 @@ public sealed class ServerMeretMarketMapper {
     }
 
     private static EtfMap LegacyEntry(XElement node, long id, long parentId, long durationDays, long price,
-                                      long salePrice, List<object?> bundles) {
+                                      long salePrice, bool visible, List<object?> bundles) {
         return new EtfMap {
             { A("id"), id },
             { A("parent_id"), parentId },
+            { A("visible"), visible },
             { A("tab_id"), FunctionalCategories.Contains(Text(node, "category")) ? FunctionalTab : LifestyleTab },
             { A("banner"), "" },
             { A("banner_tag"), 0L },

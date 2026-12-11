@@ -216,8 +216,6 @@ language = (Environment.GetEnvironmentVariable("LANGUAGE") ?? "en").ToLowerInvar
 string ms2Root = Environment.GetEnvironmentVariable("MS2_DATA_FOLDER")
                  ?? throw new ArgumentException("MS2_DATA_FOLDER environment variable was not set");
 
-// MERET_MARKET_INCLUDE_HIDDEN=1 also sells the legacy shop_merat.xml rows marked visible="0"
-bool includeHiddenMeret = Environment.GetEnvironmentVariable("MERET_MARKET_INCLUDE_HIDDEN")?.ToLowerInvariant() is "1" or "true";
 
 string xmlPath = Path.Combine(ms2Root, "Xml.m2d");
 string serverPath = Path.Combine(ms2Root, "Server.m2d");
@@ -562,7 +560,7 @@ await WriteSet("table", () => {
     HashSet<int> itemIds = itemMapper.Results.Select(item => item.Id).ToHashSet();
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.meretmarket.xml",
-        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds, includeHiddenMeret))));
+        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds))));
 
     return docs;
 });
