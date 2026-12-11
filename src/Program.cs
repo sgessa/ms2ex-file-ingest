@@ -216,7 +216,6 @@ language = (Environment.GetEnvironmentVariable("LANGUAGE") ?? "en").ToLowerInvar
 string ms2Root = Environment.GetEnvironmentVariable("MS2_DATA_FOLDER")
                  ?? throw new ArgumentException("MS2_DATA_FOLDER environment variable was not set");
 
-
 string xmlPath = Path.Combine(ms2Root, "Xml.m2d");
 string serverPath = Path.Combine(ms2Root, "Server.m2d");
 
