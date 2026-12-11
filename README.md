@@ -58,6 +58,10 @@ Force a full re-write even when source data is unchanged:
 dotnet run --project src -- --drop-data
 ```
 
+The premium meret market skips the legacy `shop_merat.xml` rows marked
+`visible="0"`; set `MERET_MARKET_INCLUDE_HIDDEN=1` (in `.env` or the
+environment) to sell them too.
+
 ### Probes
 
 Inspect raw client data without touching Redis:
