@@ -49,6 +49,7 @@ public static class TableProjection {
             PremiumClubTable premiumClub => Wrap(ProjectPremiumClub(premiumClub)),
             GachaInfoTable gachaInfo => Wrap(ProjectGachaInfo(gachaInfo)),
             LearningQuestTable learningQuest => Wrap(ProjectLearningQuest(learningQuest)),
+            MeretMarketCategoryTable meretMarketCategory => Wrap(ProjectMeretMarketCategory(meretMarketCategory)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -639,6 +640,30 @@ public static class TableProjection {
         var table = new EtfMap();
         table.Add(A("entries"), entries);
         return table;
+    }
+
+    // keyed by section id, then tab id (both stringified, as the consumer
+    // looks them up); a parent tab lists its sub-tabs, which are also tabs of
+    // the same section. categories are the item categories a (UGC) tab lists.
+    private static EtfMap ProjectMeretMarketCategory(MeretMarketCategoryTable layout) {
+        var sections = new EtfMap();
+        foreach ((int sectionId, IReadOnlyDictionary<int, MeretMarketCategoryTable.Tab> tabs) in layout.Entries) {
+            var tabDocs = new EtfMap();
+            foreach ((int tabId, MeretMarketCategoryTable.Tab tab) in tabs) {
+                var tabDoc = new EtfMap();
+                tabDoc.Add(A("categories"), List(tab.Categories, category => (object?) category));
+                tabDoc.Add(A("sort_gender"), tab.SortGender);
+                tabDoc.Add(A("sort_job"), tab.SortJob);
+                tabDoc.Add(A("sub_tab_ids"), List(tab.SubTabIds, id => (object?) (long) id));
+                tabDocs.Add(tabId.ToString(), tabDoc);
+            }
+
+            sections.Add(sectionId.ToString(), tabDocs);
+        }
+
+        var doc = new EtfMap();
+        doc.Add(A("sections"), sections);
+        return doc;
     }
 
     // keyed by the rod code an item's FishingRod function parameter carries

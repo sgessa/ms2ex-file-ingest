@@ -502,6 +502,11 @@ if (probeQuest) {
 IndividualItemDropTable? individualDropTable = null;
 ItemBreakTable? breakTable = null;
 
+// parsed ahead of the table set: the meret market keeps a legacy entry only
+// when its item is ingested
+var itemMapper = new ItemMapper(xmlReader, language, true);
+itemMapper.Process();
+
 await WriteSet("table", () => {
     var mapper = new TableMapper(xmlReader, language);
     mapper.Process();
@@ -551,13 +556,16 @@ await WriteSet("table", () => {
         "server.shopitem.xml",
         EtfWriter.Encode(shopMapper.ShopItems())));
 
+    HashSet<int> itemIds = itemMapper.Results.Select(item => item.Id).ToHashSet();
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "server.meretmarket.xml",
+        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds))));
+
     return docs;
 });
 
 await WriteSet("item", () => {
-    var mapper = new ItemMapper(xmlReader, language, true);
-    mapper.Process();
-    return mapper.Results.Select(entry =>
+    return itemMapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(ItemProjection.Project(entry, individualDropTable, breakTable))));
 });
 
