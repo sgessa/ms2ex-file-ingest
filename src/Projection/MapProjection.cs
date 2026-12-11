@@ -34,6 +34,16 @@ public static class MapProjection {
         property.Add(A("only_dark_tomb"), map.Property.OnlyDarkTomb);
         doc.Add(A("property"), property);
 
+        // the map's cash-call service flags; recall gates the summon flow
+        // (the raw data marks prohibition, the model flips it to allowance)
+        var cashCall = new EtfMap();
+        cashCall.Add(A("taxi_departure"), map.CashCall.TaxiDeparture);
+        cashCall.Add(A("taxi_destination"), map.CashCall.TaxiDestination);
+        cashCall.Add(A("medic"), map.CashCall.Medic);
+        cashCall.Add(A("market"), map.CashCall.Market);
+        cashCall.Add(A("recall"), map.CashCall.Recall);
+        doc.Add(A("cash_call"), cashCall);
+
         var boundings = new List<object?>();
         var pcSpawns = new List<object?>();
         var npcSpawns = new List<object?>();
