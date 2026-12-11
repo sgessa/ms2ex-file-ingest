@@ -58,10 +58,6 @@ Force a full re-write even when source data is unchanged:
 dotnet run --project src -- --drop-data
 ```
 
-Legacy `shop_merat.xml` rows keep their `visible` attribute on the entry:
-`visible: false` rows are part of the document, and the market consumer
-filters them when it builds the catalog.
-
 ### Probes
 
 Inspect raw client data without touching Redis:
